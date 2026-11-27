@@ -1,0 +1,81 @@
+# continuum-embedding-V1 — custom BPE tokenizer (v3.1: pure BPE + multilingual trim + cyber extras)
+# Train with: python scripts/train_tokenizer.py --config configs/tokenizer.yaml
+# (requires corpus samples under data/raw/tokenizer/)
+#
+# v3 rationale: measured v2 (34 forced atomic tokens) against v1 on 182MB of raw
+# held-out code — atomics cost +10.3% tokens (2.82 vs 3.11 bytes/token) and left
+# 2,727 dead vocab rows (8.3%) because longest-match extraction carves text
+# BEFORE BPE, blocking learned merges inside punctuation/whitespace runs:
+# ");" "://" "/**" newline+indent all split into 2+ tokens.
+# 27/34 atomics were also redundant — BPE had already learned them naturally
+# (->, ::, &&, ... etc). Every production code tokenizer (StarCoder2, ModernBERT,
+# Qwen, CodeLlama) uses pure BPE with zero forced atomics. v3 matches that design.
+
+vocab_size: 32768
+min_frequency: 2
+model_type: bpe
+byte_fallback: true
+character_coverage: 1.0
+
+# Special tokens — reserved by the trainer FIRST, IDs 0..N-1 in this exact order.
+# The 5 typed markers enable asymmetric search (Stage B) and CVE<->patch pairs.
+# They are multi-char strings that never occur in natural text, so unlike the
+# v2 atomics they cause ZERO carving — encoding is unaffected.
+special_tokens:
+  - "[PAD]"       # id 0
+  - "[UNK]"       # id 1
+  - "[CLS]"       # id 2  (embedding / query vector)
+  - "[SEP]"       # id 3  (segment boundary)
+  - "[MASK]"      # id 4  (MLM)
+  - "[BOS]"       # id 5
+  - "[EOS]"       # id 6
+  - "<|query|>"   # id 7  asymmetric: query side
+  - "<|doc|>"     # id 8  asymmetric: document side
+  - "<|code|>"    # id 9  code documents
+  - "<|cve|>"     # id 10 CVE descriptions (secret weapon)
+  - "<|patch|>"   # id 11 patches / diffs
+
+# BPE settings
+initial_alphabet: byte-level   # full 256-byte alphabet for no-OOV
+allow_longer_special_tokens: true
+trim_offsets: true
+
+# Deterministic held-out carve-out (~0.1% via md5 mod 1000) — these docs never
+# enter BPE training and become the honest benchmark set in holdout.jsonl.
+holdout:
+  enabled: true
+  modulus: 1000
+  path: "holdout.jsonl"
+
+# corpus mixture for tokenizer training (paths relative to data/raw/tokenizer/)
+# code+systems = JSONL with RAW whitespace; prose = flattened .txt
+corpus:
+  code:
+    share: 0.35
+    sources:
+      - "code/*.jsonl"          # Stack v3-train, raw whitespace preserved
+  cyber:
+    share: 0.20
+    sources:
+      - "cyber/*.txt"           # PRIMUS, RedSage, NVD, MITRE (flattened, v2-era)
+      - "cyber/*.jsonl"         # v3.1 extras: NVD/CAPEC/CWE raw + GHSA advisories
+  multilingual_web:
+    share: 0.25
+    sample_rate: 0.30           # v3.1: keep 30% of lines in TOKENIZER training only.
+                                # Frees ~4-5k merge slots for code/cyber/Latin (peer-review
+                                # slot-allocation finding). Corpus files unchanged; full
+                                # multilingual data still used for Stage B/C embedding data.
+    sources:
+      - "multilingual/*.txt"    # FineWiki top-20 langs
+  english_reasoning:
+    share: 0.15
+    sources:
+      - "english/*.txt"         # FineWeb-Edu, open-web-math
+  systems_docs:
+    share: 0.05
+    sources:
+      - "systems/*.jsonl"       # RFCs (raw), NIST, k8s/terraform docs (raw)
+
+# training budget
+target_tokens_approx: 8_000_000_000   # full corpus streamed (~1.5-2B actual tokens)
+max_corpus_files: 50_000

@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+data/raw/
+data/processed/
+data/cache/
+data/checkpoints/
+data/models/
+data/stage_a/
+data/stage_a_v2/
+data/*.log
+data/tokenizer/*.json
+data/tokenizer/archive_*/
+checkpoints/
+*.pt
+*.safetensors
+.venv/
+wandb/

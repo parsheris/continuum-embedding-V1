@@ -1,0 +1,17 @@
+# continuum-embedding-V1 — core deps (DGX Spark / aarch64)
+torch>=2.6
+numpy>=1.26
+pyyaml>=6.0
+tokenizers>=0.20
+transformers>=4.48
+datasets>=3.2
+huggingface_hub>=0.26
+sentencepiece>=0.2
+safetensors>=0.4
+tqdm>=4.66
+# training quality-of-life
+einops>=0.8
+# evaluation
+# mteb  # install when running CoIR/MTEB evals (pulls heavy deps)
+# data tooling (run on DGX Spark NVMe)
+# datatrove  # MinHash dedup, used in data pipeline stage

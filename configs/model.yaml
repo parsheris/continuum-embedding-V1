@@ -1,0 +1,46 @@
+# continuum-embedding-V1 — model architecture
+name: continuum-embedding-V1
+type: modernbert-style-bidirectional-encoder
+
+# core dims — tuned to hit ~50M total (emb + body + projection)
+# emb: 32768*512=16.8M | body: 12*(1.05M attn + 1.77M GeGLU)=33.9M | proj: 0.26M | total ~50.9M
+vocab_size: 32768          # trained tokenizer v3 actual (pure BPE, 12 specials, no atomics; exact 32768 = 12 specials + 32756 merges)
+hidden_size: 512
+num_hidden_layers: 12
+num_attention_heads: 8     # head_dim = 64
+intermediate_size: 1152    # GeGLU (w1+w2: 2*512*1152, w3: 1152*512) ~1.77M/layer
+max_position_embeddings: 4096
+
+# attention: alternating global / local sliding-window (every 3rd layer global)
+attention_type: alternating
+local_window_size: 128
+global_every_n_layers: 3
+# local layers use FlexAttention on padding-free batches (packed Stage A), SDPA
+# otherwise. FlexAttention is fastest under torch.compile; "sdpa" forces the
+# fallback, "flex" forces FlexAttention (padding-free only).
+local_attn_impl: auto
+
+# positional
+rope_theta: 16000.0
+rope_theta_global: 160000.0
+
+# norms / activations (ModernBERT recipe)
+use_bias: false
+norm_type: layernorm
+norm_eps: 1.0e-5
+hidden_act: geglu
+dropout: 0.0
+initializer_range: 0.02
+
+# pooling / embedding output
+pooling: mean               # mean | cls | weighted-mean
+embedding_dim: 512
+normalize: true
+matryoshka_dims: [512, 256, 128, 64, 32]
+
+# MLM head (stage A only)
+mlm_mask_prob: 0.30
+tie_word_embeddings: true
+
+# quantization friendliness
+gor_lambda: 0.0             # generalized orthogonal regularization weight (enable in stage D)

@@ -1,0 +1,112 @@
+# continuum-embedding-V1 — data mixture & stages
+# All paths relative to repo root. See DATASETS.md for download instructions.
+
+seed: 42
+num_workers: 8
+
+# ---------- Stage A: MLM pretraining ----------
+# Measured on this GB10 (MLM + AdamW, bf16, compiled, full-sequence CE):
+# ~60k tok/s across 512-4096 context -> 8B tokens ≈ 37h. Attention activations
+# dominate memory at long context, so cap micro-batch tokens instead of using a
+# fixed batch size (32x4096 peaked at ~80GB; 8x4096 is ~20GB at similar tok/s).
+mlm:
+  total_tokens: 8_000_000_000
+  seq_len_schedule: [512, 1024, 2048, 4096]
+  seq_len_token_fractions: [0.50, 0.30, 0.15, 0.05]
+  mask_prob: 0.30
+  use_torch_compile: true
+  use_bf16: true
+  # throughput / optimization
+  batch_size: 32             # max per micro-batch
+  max_batch_tokens: 32768    # cap: 32x512, 32x1024, 16x2048, 8x4096
+  grad_accum: 4
+  lr: 3.0e-4
+  min_lr_ratio: 0.1
+  weight_decay: 0.1
+  betas: [0.9, 0.95]
+  warmup_tokens: 100_000_000
+  max_grad_norm: 1.0
+  # bookkeeping
+  stage_a_dir: data/stage_a
+  checkpoint_dir: checkpoints/stage_a
+  log_every_steps: 50
+  eval_every_steps: 1000
+  save_every_steps: 2000
+  keep_last: 3
+  eval_seq_len: 1024
+  eval_batch_size: 16
+  eval_max_batches: 20
+  # Target mixture for shard preparation. The available corpora are smaller for
+  # cyber/systems, so the prepared shards actually contain (1.631B unique tokens):
+  # code 49.8%, cyber 9.3%, multilingual 26.5%, english 14.1%, systems 0.3%.
+  # 8B training tokens therefore means ~4.9 epochs over the unique corpus.
+  mixture:
+    code: 0.40
+    cyber: 0.25
+    multilingual_web: 0.15
+    english_reasoning: 0.15
+    systems_docs: 0.05
+
+# ---------- Stage B: weakly-supervised contrastive ----------
+contrastive_weak:
+  target_pairs: 25_000_000
+  max_seq_len: 512
+  batch_size: 2048          # effective, via grad accumulation
+  loss: infonce
+  temperature: 0.02
+  sources:
+    - name: codesearchnet_docstrings
+    - name: the_stack_commit_pairs
+    - name: stackoverflow_qa
+    - name: cve_patch_pairs
+    - name: mitre_attack_procedure
+    - name: web_title_paragraph
+    - name: fineweb_title_body
+
+# ---------- Stage C: supervised multi-task fine-tuning ----------
+supervised:
+  epochs: 2
+  max_seq_len: 1024
+  batch_size: 512
+  loss: infonce + coSent (STS shards)
+  instructions: true
+  matryoshka: true
+  sources:
+    # code retrieval
+    - name: coir_train
+    - name: codesearchnet
+    - name: cosqa
+    - name: xcodeeval
+    # general
+    - name: msmarco
+    - name: mnli
+    - name: sts_b
+    - name: para_nli
+    # multilingual
+    - name: miracl_en
+    - name: miracl_multilingual_subset
+    - name: xquad
+    # cyber (synthetic + curated)
+    - name: cyber_synthetic_v1
+    - name: nvd_cve_retrieval
+
+# ---------- Stage D: distillation + hard negatives ----------
+distill:
+  teacher: Qwen/Qwen3-Embedding-8B
+  teacher_dim: 4096
+  loss_weights:
+    cosine_embed: 1.0       # MSE/cosine on teacher embeddings
+    kl_contrastive: 1.0     # soft similarity distribution KL
+    contrastive: 1.0        # hard InfoNCE with mined negatives
+  hard_negatives_per_query: 7
+  miner: teacher            # mine with teacher similarity
+  gor_lambda: 0.1           # generalized orthogonal regularization
+  matryoshka: true
+  batch_size: 1024
+  max_seq_len: 1024
+
+# ---------- teacher embedding cache ----------
+cache:
+  dir: data/cache/teacher
+  dtype: float16
+  batch_size: 256
