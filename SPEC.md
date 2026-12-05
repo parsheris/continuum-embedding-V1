@@ -1,6 +1,6 @@
 # continuum-embedding-V1 — Full Specification
 
-Last updated: 2026-11-25
+Last updated: 2026-11-29
 
 ## 1. Project Summary
 
@@ -16,10 +16,10 @@ four stages: masked-language-model pretraining (Stage A), weak contrastive
 learning (Stage B), supervised multi-task fine-tuning (Stage C), and distillation
 with hard negatives (Stage D).
 
-Current status: Stage A data pipeline is complete and validated. Stage A MLM
-training has not started. The locked Stage A target is 16B tokens with a filtered
-`secdata` expansion; the checked-in config still reflects the earlier 8B target
-until that data is staged.
+Current status: Stage A MLM completed the locked 16B-token target over the
+2.922B-token `data/stage_a_v2` corpus. Stage B data and the InfoNCE loop are in
+place; **29.76M pairs (29.01M unique) are staged** and the best Stage B soup
+reaches mean nDCG@10 0.5145 on the cyber + CoIR suite.
 
 ## 2. Hardware and Software Environment
 
@@ -172,16 +172,16 @@ Tokenizer external contamination check against 410 benchmark CVE IDs: 0 hits.
 
 | Stage | Objective | Scale | Status |
 |---|---|---|---|
-| A | Masked language modeling | 16B tokens target; current config 8B | Pipeline complete; training not started |
-| B | Weak contrastive, in-batch InfoNCE | 25M pairs | Config and losses present; training loop pending |
+| A | Masked language modeling | 16B tokens over 2.922B unique tokens | Complete: final loss 0.9631, eval 0.6328 |
+| B | Weak contrastive, in-batch InfoNCE | 25M pairs | Data builder + streaming loop implemented; 29.01M unique pairs staged; soup mean nDCG@10 0.5145 |
 | C | Supervised multi-task fine-tuning | 2 epochs; Infonce + CoSENT | Config and losses present; training loop pending |
-| D | Distillation + hard negatives | Teacher Qwen3-Embedding-8B | Config and losses present; training loop pending |
+| D | Distillation + hard negatives | Teacher Qwen3-Embedding-8B | Losses/config present; teacher dataset scripts + runbook added; training loop pending |
 
 ### Stage A Hyperparameters
 
 | Parameter | Value |
 |---|---|
-| Total tokens | 16B locked plan; current config 8B |
+| Total tokens | 16B |
 | Sequence lengths | 512, 1024, 2048, 4096 |
 | Token fractions | 50%, 30%, 15%, 5% |
 | Mask probability | 30% |
@@ -221,15 +221,28 @@ token counters, sequence-length counters, and RNG state.
 | Loss | Symmetric in-batch InfoNCE |
 | Temperature | 0.02 |
 
-Planned sources:
+Staged sources (29,757,926 rows; 29,006,589 unique on query+doc prefix):
 
-- CodeSearchNet docstrings
-- The Stack commit-message/diff pairs
-- Stack Overflow QA
-- CVE/patch pairs
-- MITRE ATT&CK technique/procedure pairs
-- Web title/paragraph pairs
-- FineWeb title/body pairs
+- CodeSearchNet docstrings: 897,901
+- CodeSearchNet extra functions: 1,780,096
+- Stack v3 code/docstrings (Python AST + Javadoc/JSDoc/Go/Rust comments): 2,373,931
+- Stack Exchange QA (security/serverfault/unix/superuser/askubuntu/crypto): 1,304,347
+- Stack Exchange all other sites: 3,997,940
+- Stack Overflow full: 4,999,371
+- Stack Overflow extra shard (skip 5M): 2,999,629
+- CVE/patch pairs (NVD + advisories/exploits/rules): 388,881
+- Security docs title/body (secdata): 1,273,223
+- The Stack commit-message/diff pairs: 284,688
+- FineWiki title/body (20 languages): 4,462,533
+- FineWeb-Edu title/body: 4,995,386
+
+The in-memory loader is not used for this scale; `--streaming` reads JSONL with
+a shuffled buffer and round-robins across source files. All pairs are cleaned so
+`query` is not a substring of `doc`. Stage B improved the retrieval baseline
+from mean nDCG@10 0.1802 to **0.5145** (MRR 0.1487 -> 0.4755; R@10 0.2843 ->
+0.6407) using a weight soup of the 200-step pilot and 600-step CVE run. The
+pilot alone scored 0.5090; the 600-step run scored 0.5049 but had the best CVE
+similarity (0.4842).
 
 ### Stage C: Supervised Multi-Task
 
@@ -289,28 +302,31 @@ at 4,096 tokens peaks near 80 GB and is not used.
 
 ## 7. Current Stage A Dataset
 
-Prepared shards are in `data/stage_a`.
+Prepared shards for the 16B run are in `data/stage_a_v2`; the older
+`data/stage_a` shards remain as a fallback.
 
 | Property | Value |
 |---|---:|
-| Documents | 2,516,438 |
-| Tokens | 1,631,109,316 |
-| Shards | 17 |
-| Disk size | 3.1 GB |
+| Documents | 4,270,637 |
+| Tokens | 2,922,326,020 |
+| Shards | 30 |
+| Disk size | 5.5 GB |
 | Shard size | 100M tokens nominal |
 | Dropped by denylist | 3,308 |
-| Deduplicated | 143,185 |
+| Deduplicated | 144,014 |
 
 Actual tokenized mixture:
 
 | Source | Documents | Tokens | Share |
 |---|---:|---:|---:|
-| Code | 1,198,286 | 812,233,897 | 49.796% |
-| Cyber | 265,744 | 151,829,460 | 9.308% |
-| Multilingual web | 698,179 | 432,427,505 | 26.511% |
-| English reasoning | 351,782 | 230,369,219 | 14.123% |
-| Systems docs | 2,447 | 4,249,235 | 0.261% |
-| **Total** | **2,516,438** | **1,631,109,316** | **100%** |
+| Security code | 951,806 | 922,103,618 | 31.55% |
+| Code | 1,198,266 | 812,203,319 | 27.79% |
+| Multilingual web | 698,179 | 432,427,505 | 14.80% |
+| Cyber | 792,513 | 340,731,287 | 11.66% |
+| English reasoning | 351,783 | 230,369,523 | 7.88% |
+| Security docs | 275,643 | 180,241,533 | 6.17% |
+| Systems docs | 2,447 | 4,249,235 | 0.15% |
+| **Total** | **4,270,637** | **2,922,326,020** | **100%** |
 
 Holdout shard:
 
@@ -320,8 +336,9 @@ Holdout shard:
 | Tokens | 1,844,944 |
 | Shards | 1 |
 
-At the current 1.631B unique tokens, the checked-in 8B budget is approximately
-4.9 epochs. The locked 16B budget requires the secdata expansion below.
+The 16B budget is approximately 5.5 epochs over the 2.922B unique tokens in
+`data/stage_a_v2`. The earlier 1.631B-token `data/stage_a` shards remain as a
+fallback.
 
 ## 8. Dataset Inventory
 
@@ -329,21 +346,25 @@ At the current 1.631B unique tokens, the checked-in 8B budget is approximately
 
 | Category | Sources | Raw size | Tokenized docs | Tokenized tokens |
 |---|---|---:|---:|---:|
-| Code | Stack v3-train, 17 languages | 2.7 GB | 1,198,286 | 812,233,897 |
-| Cyber | Primus-FineWeb, RedSage-CFW chunks 1–5, NVD, MITRE ATT&CK, cyber extras, GHSA, secdata seed | 1.1 GB | 265,744 | 151,829,460 |
+| Code | Stack v3-train, 17 languages | 2.7 GB | 1,198,266 | 812,203,319 |
+| Cyber | Primus-FineWeb, RedSage-CFW chunks 1–5, NVD, MITRE ATT&CK, cyber extras, GHSA, structured secdata | 1.7 GB | 792,513 | 340,731,287 |
+| Security docs | Filtered `github_deep` documentation | 527 MB | 275,643 | 180,241,533 |
+| Security code | Filtered `github_deep` code and configs | 2.7 GB | 951,806 | 922,103,618 |
 | Multilingual | FineWiki 20 languages, FineWeb2 | 1.3 GB | 698,179 | 432,427,505 |
-| English | FineWeb-Edu sample-10BT, OpenWebMath, DCLM, PES2O | 902 MB | 351,782 | 230,369,219 |
+| English | FineWeb-Edu sample-10BT, OpenWebMath, DCLM, PES2O | 902 MB | 351,783 | 230,369,523 |
 | Systems | 2,447 RFCs, NIST SP 800 abstracts, Kubernetes/Terraform/Linux docs | 19 MB | 2,447 | 4,249,235 |
 | Holdout | Deterministic carve-out | 6.6 MB | 2,817 | 1,844,944 |
 
-Raw Stage A text total is approximately 5.9 GB.
+Raw Stage A text total is approximately 9.7 GB.
 
 Source details:
 
 - Code: `HuggingFaceCode/stack-v3-train`; Python, JavaScript, TypeScript, Go,
   Rust, Java, C, C++, Ruby, PHP, C#, Shell, HTML, CSS, SQL, Swift, Kotlin.
 - Cyber: `trendmicro-ailab/Primus-FineWeb`, `RISys-Lab/RedSage-CFW`, NVD CVE API,
-  MITRE ATT&CK STIX, CAPEC, CWE, GHSA advisories, and 760 secdata-raw seed docs.
+  MITRE ATT&CK STIX, CAPEC, CWE, GHSA advisories, structured secdata sources, and
+  the 760-doc secdata-raw seed.
+- Security docs/code: filtered and deduplicated `github_deep`, split by file type.
 - Multilingual: `HuggingFaceFW/finewiki` and `HuggingFaceFW/fineweb-2`.
 - English: `HuggingFaceFW/fineweb-edu` sample-10BT, OpenWebMath, DCLM, PES2O.
 - Systems: RFCs, NIST SP 800 abstracts, Kubernetes, Terraform, and Linux docs.
@@ -388,34 +409,31 @@ License notes:
 - GHSA is CC0.
 - Individual GitHub repositories retain their own licenses.
 
-### Planned Filtered `secdata` Expansion
+### Implemented Filtered `secdata` Expansion
 
-The locked plan is to add approximately 1.7B filtered tokens:
+The raw corpus was filtered and staged with `scripts/prepare_secdata.py`.
 
-- All structured security sources: ~0.21B tokens.
-- `github_deep`: cap at ~1.5B filtered/deduped tokens.
-- Expected unique Stage A corpus: ~3.3B tokens.
-- 16B training tokens: approximately 4.8 epochs.
+| Property | Value |
+|---|---:|
+| Raw documents processed | 4,051,139 |
+| Raw characters processed | 7,619,908,896 |
+| Staged documents | 1,755,031 |
+| Staged characters | 3,798,599,066 |
+| `github_deep` staged | 1,227,511 docs / 3,208,228,072 chars |
+| Structured staged | 527,520 docs / 590,370,994 chars |
+| `github_deep` exact duplicates | 2,201,211 |
+| Short/boilerplate/repetitive drops | 16,128 / 11,353 / 3,426 |
+| Denylist drops | 9,602 |
+| `github_deep` cap | 5B chars (not reached) |
 
-Required filtering:
+The staged data was added to Stage A as:
 
-- Exact-text deduplication against the current corpus and within secdata.
-- `(repo, file)` deduplication for `github_deep`.
-- Minimum 200 characters and maximum ~20K characters.
-- Drop license-only/boilerplate, high-repetition, and near-empty documents.
-- Scrub obvious credentials and private keys.
-- Apply the existing CVE denylist, evaluation hashes, and holdout hashes.
+- `security_code`: 922,103,618 tokens (31.55%).
+- `security_docs`: 180,241,533 tokens (6.17%).
+- Structured secdata joined `cyber`, bringing it to 340,731,287 tokens (11.66%).
 
-Expected actual mix after expansion is security-doc-heavy:
-
-- Security docs: ~35–45%
-- Code: ~25–30%
-- Cyber: ~10–15%
-- Multilingual: ~12–15%
-- English: ~7–9%
-- Systems: ~0.1%
-
-The new shards will be written to `data/stage_a_v2`; the current `data/stage_a`
+The resulting `data/stage_a_v2` corpus has 2,922,326,020 unique tokens. The 16B
+training budget is therefore approximately 5.5 epochs. The older `data/stage_a`
 shards remain untouched as a fallback.
 
 ### Evaluation and Contamination Data
@@ -448,11 +466,15 @@ python scripts/smoke_test.py
 # Unit tests
 python -m unittest discover -s tests -v
 
+# Stage A secdata staging
+python scripts/prepare_secdata.py --max-docs 5000
+python scripts/prepare_secdata.py --github-sample-rate 1.0
+
 # Stage A data preparation
 python scripts/prepare_stage_a.py --max-tokens 2_000_000 --skip-holdout
 python scripts/prepare_stage_a.py
 
-# Stage A training
+# Stage A training (16B, data/stage_a_v2 from config)
 python scripts/train_stage_a.py --compile --device cuda
 python scripts/train_stage_a.py --compile --device cuda --resume auto
 
@@ -473,15 +495,23 @@ Completed:
 - Stage A shard preparation, packed dataset, document-boundary attention,
   MLM masking, training loop, eval, checkpointing, and resume.
 - Unit tests and compiled CUDA smoke validation.
-- Full 1.631B-token Stage A corpus prep.
+- Full 1.631B-token Stage A v1 corpus prep.
+- `secdata` staging/filtering and 2.922B-token `data/stage_a_v2` build.
+- `security_docs`/`security_code` sources, 16B config, and GitHub push.
+- 16B Stage A training completed (191,061 steps; final loss 0.9631; eval 0.6328).
+- Stage A retrieval baseline evaluated on cyber + CoIR.
+- Stage B pair builder and InfoNCE training loop implemented, including streaming JSONL loading.
+- Stage B data expanded to 29.76M rows (29.01M unique); 25M target exceeded.
+- Stage B evaluated: soup mean nDCG@10 0.5145 vs 0.1802 for Stage A.
+- Stage B checkpoints: 200-step pilot, 400/600-step CVE run, and soup final.
+- Full 29.01M-pair Stage B run started: 2 epochs, 29,060 streaming steps.
+- Stage D teacher pipeline added: 2M-row sampler, Qwen3-Embedding sharded
+  embedder, PyTorch hard-negative miner, validator, and `STAGE_D_TEACHER.md`.
 
 Pending:
 
-- Implement `secdata` staging, filtering, and capping.
-- Add `security_docs` source and rebuild Stage A to `data/stage_a_v2`.
-- Update `configs/data.yaml` to the 16B target and new mixture.
-- Implement Stage B/C/D training loops.
-- Add a Git remote and create the GitHub repository.
+- Evaluate the full 29.01M-pair Stage B run and update the soup.
+- Implement Stage C/D training loops.
 - Build `continuum-cyber-eval` v1.
-- Train Stage A, B, C, and D.
+- Train Stages B, C, and D.
 - Add HF model card and release.

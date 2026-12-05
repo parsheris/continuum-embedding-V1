@@ -23,7 +23,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model-config", default="configs/model.yaml")
     p.add_argument("--data-config", default="configs/data.yaml")
-    p.add_argument("--stage-a-dir", default="data/stage_a")
+    p.add_argument("--stage-a-dir", default=None)
     p.add_argument("--output-dir", default=None)
     p.add_argument("--resume", nargs="?", const="auto", default=None)
     p.add_argument("--device", default=None)

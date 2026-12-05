@@ -21,7 +21,7 @@ from continuum.model import ContinuumEmbedding
 from continuum.model.attention import prewarm_attention_masks
 
 DEFAULTS = {
-    "total_tokens": 8_000_000_000,
+    "total_tokens": 16_000_000_000,
     "seq_len_schedule": [512, 1024, 2048, 4096],
     "seq_len_token_fractions": [0.50, 0.30, 0.15, 0.05],
     "mask_prob": 0.30,
@@ -270,7 +270,7 @@ def train(
     model_config_path: str | Path = "configs/model.yaml",
     model_config: ModelConfig | None = None,
     data_config_path: str | Path | None = "configs/data.yaml",
-    stage_a_dir: str | Path = "data/stage_a",
+    stage_a_dir: str | Path | None = None,
     output_dir: str | Path | None = None,
     resume: str | Path | None = None,
     device: str | None = None,
@@ -316,7 +316,7 @@ def train(
     if cfg["use_bf16"] and device.type != "cuda":
         cfg["use_bf16"] = False
 
-    stage_a_dir = Path(stage_a_dir)
+    stage_a_dir = Path(stage_a_dir or cfg.get("stage_a_dir", "data/stage_a"))
     manifest_path = stage_a_dir / "manifest.json"
     if not manifest_path.exists():
         raise FileNotFoundError(

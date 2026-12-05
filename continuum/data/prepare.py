@@ -21,17 +21,21 @@ from continuum.tokenizer import EOS_ID, encode_batch, load_tokenizer
 SOURCE_GLOBS = {
     "code": ["code/*.jsonl"],
     "cyber": ["cyber/*.txt", "cyber/*.jsonl"],
+    "security_docs": ["security_docs/*.jsonl"],
+    "security_code": ["security_code/*.jsonl"],
     "multilingual_web": ["multilingual/*.txt"],
     "english_reasoning": ["english/*.txt"],
     "systems_docs": ["systems/*.jsonl"],
 }
 
 DEFAULT_MIXTURE = {
-    "code": 0.40,
-    "cyber": 0.25,
-    "multilingual_web": 0.15,
-    "english_reasoning": 0.15,
-    "systems_docs": 0.05,
+    "code": 0.278,
+    "cyber": 0.117,
+    "security_docs": 0.062,
+    "security_code": 0.315,
+    "multilingual_web": 0.148,
+    "english_reasoning": 0.079,
+    "systems_docs": 0.001,
 }
 
 

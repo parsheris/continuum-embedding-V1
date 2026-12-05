@@ -7,6 +7,8 @@ data/checkpoints/
 data/models/
 data/stage_a/
 data/stage_a_v2/
+data/stage_b/
+data/stage_d/
 data/*.log
 data/tokenizer/*.json
 data/tokenizer/archive_*/
@@ -15,3 +17,6 @@ checkpoints/
 *.safetensors
 .venv/
 wandb/
+
+logs/
+eval_results/
