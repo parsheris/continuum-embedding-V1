@@ -63,6 +63,23 @@ nice -n 10 /home/parsheris2405/hf_env/bin/python \
 The sampler takes an equal reservoir from each Stage B source file, so small
 code/cyber sources are not drowned out by the web/Q&A files.
 
+### Prebuilt sample
+
+If you do not want to rebuild it, download the 1,966,193-row sample from the
+GitHub release:
+
+```bash
+mkdir -p data/stage_d
+cd data/stage_d
+base=https://github.com/parsheris/continuum-embedding-V1/releases/download/stage-d-inputs-v1
+curl -L -O "$base/inputs.jsonl.zst"
+curl -L -O "$base/inputs.manifest.json"
+curl -L -O "$base/SHA256SUMS.txt"
+sha256sum -c SHA256SUMS.txt
+zstd -d inputs.jsonl.zst
+cd -
+```
+
 Expected output:
 
 ```text
