@@ -79,6 +79,7 @@ def main() -> None:
         attn_implementation=args.attn_implementation,
     ).to(device)
     model.eval()
+    model.config.use_cache = False
     dimension = int(getattr(model.config, "hidden_size", 0)) or None
 
     def text_for(row) -> str:

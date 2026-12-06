@@ -87,6 +87,18 @@ data/stage_d/inputs.jsonl
 data/stage_d/inputs.manifest.json
 ```
 
+For much faster embedding, sort by length once and use
+`data/stage_d/inputs_sorted.jsonl` in place of `inputs.jsonl` below:
+
+```bash
+python scripts/sort_stage_d_inputs.py \
+  --input data/stage_d/inputs.jsonl \
+  --out data/stage_d/inputs_sorted.jsonl
+```
+
+Sorting cuts padding substantially because batches no longer mix short queries
+with 1,024-token documents.
+
 Each row looks like:
 
 ```json
