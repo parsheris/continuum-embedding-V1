@@ -43,6 +43,7 @@ def main() -> None:
     parser.add_argument("--k", type=int, default=64)
     parser.add_argument("--negatives", type=int, default=7)
     parser.add_argument("--candidate-pool", type=int, default=20)
+    parser.add_argument("--margin", type=float, default=0.0)
     parser.add_argument("--batch-queries", type=int, default=4096)
     parser.add_argument("--batch-docs", type=int, default=65536)
     parser.add_argument("--device", default="cuda")
@@ -126,11 +127,14 @@ def main() -> None:
 
             for offset, i in enumerate(range(qs, qe)):
                 row = rows[i]
+                threshold = float(pos_scores[i]) - args.margin
                 candidates = []
                 seen = {doc_keys[i]}
                 for score, j in zip(scores_np[offset], ids_np[offset]):
                     j = int(j)
                     if j < 0 or j == i:
+                        continue
+                    if float(score) > threshold:
                         continue
                     key = doc_keys[j]
                     if key in seen:
@@ -149,8 +153,15 @@ def main() -> None:
                         j = rng.randrange(len(rows))
                         if j == i or doc_keys[j] in seen:
                             continue
+                        if row["query"] in rows[j]["positive"]:
+                            continue
+                        neg_score = float(
+                            q[i].astype(np.float32) @ d[j].astype(np.float32)
+                        )
+                        if neg_score > threshold:
+                            continue
                         seen.add(doc_keys[j])
-                        hard.append((0.0, j))
+                        hard.append((neg_score, j))
                         if len(hard) >= args.negatives:
                             break
 

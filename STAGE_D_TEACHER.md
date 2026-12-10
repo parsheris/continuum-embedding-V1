@@ -268,6 +268,7 @@ nohup python scripts/mine_stage_d_negatives.py \
   --k 64 \
   --negatives 7 \
   --candidate-pool 20 \
+  --margin 0.0 \
   --batch-queries 4096 \
   --batch-docs 65536 \
   --device cuda \
@@ -286,8 +287,9 @@ What it does:
 1. Loads all teacher query and positive embeddings.
 2. For each query, searches the full positive pool in GPU chunks.
 3. Excludes the query's own positive and exact duplicate documents.
-4. Keeps up to 20 hard candidates and samples 7.
-5. Fills any missing slots from random non-positive documents.
+4. Keeps up to 20 hard candidates with teacher score at or below the positive.
+5. Fills any missing slots from random non-positive documents whose teacher
+   score is also at or below the positive.
 6. Writes `stage_d_train.jsonl` with `negative_ids` pointing into the teacher
    document embedding array.
 7. With `--save-concat`, writes `teacher_queries.npy` and `teacher_docs.npy`.
